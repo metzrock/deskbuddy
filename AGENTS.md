@@ -104,4 +104,4 @@ macOS 14+ support. See [CONTRIBUTING.md](CONTRIBUTING.md) for contributor guidan
 - Attention/notifications keep only the source app's name, never content. No webcam.
 - Don't clear caches; don't touch GNOME Builder/Flatpak setups.
 - Testing on the phone: undo what you started (e.g. reset a test focus timer so it doesn't count).
--Any change to Chip's appearance must follow docs/chip-skin-guide.md (chip-skin/1 format, art rules, sprite sizes
+- Any change to Chip's appearance must follow docs/chip-skin-guide.md (chip-skin/1 format, art rules, sprite sizes).
