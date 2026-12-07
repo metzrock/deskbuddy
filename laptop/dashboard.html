@@ -800,7 +800,7 @@ ul.perms { margin: 0; padding-left: 20px; color: var(--soft); font-size: 13.5px;
     { id: "clock", nav: "Phone screen", title: "Clock & weather", desc: "The Clock tab, and the place its forecast comes from.", groups: [
       { title: "Weather location", note: "The phone fetches the forecast and air quality for this place.", rows: [
         raw(PLACE_HTML),
-        choice("tempUnit", "Temperature", "For the weather on the phone", [["C", "Celsius (°C)"], ["F", "Fahrenheit (°F)"]]),
+        choice("tempUnit", "Temperature", "For the weather and the phone and laptop temperatures", [["C", "Celsius (°C)"], ["F", "Fahrenheit (°F)"]]),
       ] },
       { title: "Clock tab", needs: "tabClock", blocked: turnOn("the Clock tab", "screens"), rows: [
         sw("clockNow", "Weather now", "Temperature, feels like, today's high and low"),
