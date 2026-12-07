@@ -40,7 +40,7 @@
       onStep: null, onEvent: null, shouldDraw: null,
       stats: { moving: 0, tilted: 0, peakMoving: 0, peakTilted: 0 }, pos: {}, camPos: "",
       // eyes: style, pupil size, sprite per layer id, resolved frames; gaze target, gaze shown, the saccade's landing
-      style: null, pupil: "M", noPupil: false, skinRev: -1, phonesRev: -1, skinPhones: true, spr: {}, env: null, looks: {}, eyeNow: {},
+      style: null, pupil: "M", noPupil: false, skinRev: -1, phonesRev: -1, skinPhones: true, skinHasPhones: false, spr: {}, env: null, looks: {}, eyeNow: {},
       gap: 0, gapWant: 0, gapFloor: -Infinity, hpGap: 0, gazeT: [0, 0, false], gazeAt: 0, gz: [0, 0], conv: false, land: null, hold: 0,
     };
 
@@ -54,6 +54,7 @@
       const id = typeof styleId === "string" && Object.prototype.hasOwnProperty.call(eyes.styles, styleId) ? styleId : eyes.default, st = eyes.styles[id];
       const size = st.pupils.includes(pupilSize) ? pupilSize : st.pupilDefault, noPupil = !showPupils;
       skinPhones = !!skinPhones;
+      S.skinHasPhones = !!(skinPhones && ChipPack.skinLayers.headphones);   // game mode: the skin's own pair wins over the gaming headset
       if (S.style === st && S.pupil === size && S.noPupil === noPupil && S.skinRev === ChipPack.skinRev &&
         S.phonesRev === ChipPack.phonesRev && S.skinPhones === skinPhones) return;
       S.skinRev = ChipPack.skinRev; S.phonesRev = ChipPack.phonesRev; S.skinPhones = skinPhones;
@@ -237,7 +238,9 @@
       return out;
     }
 
-    const when = (expr) => !expr || (expr[0] === "!" ? !S.signals[expr.slice(1)] : !!S.signals[expr]);
+    // "a|b" = either signal, "!a" = not a
+    const MIC_AT = [58, 11];   // the mic boom's hinge from the head's centre at ear-cup gap 0 (design/gaming-headset.js)
+    const when = (expr) => !expr || (expr[0] === "!" ? !S.signals[expr.slice(1)] : expr.split("|").some((k) => !!S.signals[k]));
 
     // ---------------------------------------------------------------- text (the notify bubble): a 3x5 pixel font,
     // baked once; the bubble leaves 7 rows and about 7 characters, too small for any outline font
@@ -273,7 +276,8 @@
     function drawLayer(l, ov, parentAlpha, moved, tilted) {
       if (!when(l.when)) return;
       const o = ov[l.id];
-      const spr = S.spr[l.id] !== undefined ? S.spr[l.id] : l.sprite;
+      let spr = S.spr[l.id] !== undefined ? S.spr[l.id] : l.sprite;
+      if (l.id === "headphones" && S.signals.game && !S.skinHasPhones) spr = "gamingHeadset";   // even over a borrowed pair
       // a sprite-less slot (faceBase, faceTop) shows once it is given a sprite
       if (l.hidden && !S.shown[l.id] && !S.scene.show[l.id] && !(o && o.rev) && !(l.sprite === null && spr)) return;
       const alpha = parentAlpha * (o && o.opacity !== undefined ? o.opacity : 1);
@@ -304,6 +308,10 @@
         if (cv) {
           ctx.globalAlpha = alpha;
           if (l.id === "headphones" && S.hpGap) drawSplit(cv, b, S.hpGap); else ctx.drawImage(cv, -b.ax, -b.ay);
+          if (spr === "gamingHeadset") {   // the mic boom rides on the right cup, inside this layer: no extra moving layer
+            const m = ChipPack.sprite("micBoom"), mc = m && m.frames.on;
+            if (mc) ctx.drawImage(mc, MIC_AT[0] + S.hpGap - m.ax, MIC_AT[1] - m.ay);
+          }
           ctx.globalAlpha = 1; if (moved) S.stats.moving++; if (tilted) S.stats.tilted++; }
       } else if (l.text && S.text[l.id] && !S.only) {
         ctx.globalAlpha = alpha; ctx.drawImage(S.text[l.id], 0, 0); ctx.globalAlpha = 1;

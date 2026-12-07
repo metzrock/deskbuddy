@@ -744,6 +744,7 @@ ul.perms { margin: 0; padding-left: 20px; color: var(--soft); font-size: 13.5px;
       { title: "Scenes", rows: [
         sw("typingScene", "Chip types along with you", "While you type on the laptop, it types on one of its own: thinks when you pause, speeds up with you, a big Enter at the end"),
         range("typingAfter", "Once you've typed for", 3, 60, 1, "sec", "typingScene"),
+        choice("gameMode", "Game mode", "Automatic: on while Overwatch is the window in front. Chip wears a gaming headset and reacts to your play.", [["auto", "Automatic"], ["on", "On"], ["off", "Off"]]),
         sw("musicMode", "Music mode", "Headphones, bobbing and notes while music plays"),
         sw("mask", "Pollution mask", "Puts one on when the AQI is 200 or worse"),
       ] },
@@ -1187,8 +1188,8 @@ ul.perms { margin: 0; padding-left: 20px; color: var(--soft); font-size: 13.5px;
   }
   // What this laptop can do (GET /caps, laptop/platforms): rows for missing features are dimmed and say so.
   const CAP_NEEDS = { ringGpu: "gpu", mediaCard: "media", trackToasts: "nowPlaying", tabViz: "visualizer", typingScene: "typingRate",
-    typingAfter: "typingRate", gazeFollow: "gaze", torchApps: "notifications", notifyAllApps: "notifications", linkHomeOnly: "wifiName" };
-  const CAP_WHY = { linkHomeOnly: "This computer doesn't show apps the Wi-Fi name (allow location access for Python to use it)" };
+    typingAfter: "typingRate", gazeFollow: "gaze", torchApps: "notifications", notifyAllApps: "notifications", linkHomeOnly: "wifiName", gameMode: "game" };
+  const CAP_WHY = { gameMode: "Windows only for now", linkHomeOnly: "This computer doesn't show apps the Wi-Fi name (allow location access for Python to use it)" };
   let CAPS = null;
   const capOk = (k) => !CAP_NEEDS[k] || !CAPS || CAPS[CAP_NEEDS[k]] !== false;
   function renderCaps() {

@@ -118,6 +118,7 @@ DEFAULTS = dict.fromkeys(TOGGLES, True) | {
     "pomoFocus": 25, "pomoShort": 5, "pomoLong": 15, "pomoLongEvery": 4, "pomoGoal": 8, "typingAfter": 3,
     "accent": "cyan", "accentColor": "#2ee6f2", "chipGlow": 100, "eyeGap": 0, "phonesGap": 0, "faceSize": 100, "idleRate": "normal", "idleOff": [],
     "eyeStyle": pack_eyes()[0], "pupilSize": "M", "showPupils": False, "skin": "", "phonesFollowSkin": True, "phonesDefault": "",  # eye style (a style id of the pack), pupil size, pupils on/off, installed skin id ("" = none)
+    "gameMode": "auto",  # game mode (Game): auto = while a game in GAME_EXES is the window in front; bridge-only, the phone reads /stats game
     "tempUnit": "C",  # weather in Celsius or Fahrenheit
     "locName": "", "locLat": 0.0, "locLon": 0.0,  # weather place picked on the dashboard; "" = the one in phone/www/config.js
     "apps": {},  # app name -> APP_RULES choice; apps not listed follow the switches above
@@ -136,7 +137,7 @@ RANGES = {"stretchMin": (10, 180), "brightnessDay": (5, 255), "brightnessNight":
           "linkKeepAlive": (5, 60), "linkRetry": (5, 60), "sshPort": (1024, 65535)}
 CHOICES = {"soundStyle": ("chime", "beep", "alarm", "ping"),  # the sounds in phone/alert.py
            "accent": ("cyan", "terracotta", "sage", "violet", "rose", "amber", "sky", "custom"),  # accent names chip.js knows
-           "idleRate": ("rare", "normal", "often"),
+           "idleRate": ("rare", "normal", "often"), "gameMode": ("auto", "on", "off"),
            "tempUnit": ("C", "F"),
            "pupilSize": ("S", "M", "L"),
            "dictEngine": ("phone", "laptop", "cloud"), "dictLang": stt.LANGS, "dictProvider": tuple(stt.PROVIDERS)}
@@ -444,6 +445,53 @@ class Typing:
             reports = sum(c for t, c in self.recent if now - t <= window)
             return {"typing_for": round(now - self.since), "wpm": round(reports / 2 / window * 60 / 5),  # 5 keys a word
                     "idle": round(now - self.last, 1)}
+
+
+# ---------------------------------------------------------------- game mode
+
+GAME_EXES = ("overwatch.exe",)  # the programs that switch game mode on while they are the window in front
+GAME_EVENTS = ("match_start", "match_end", "victory", "defeat", "elimination", "death", "assist", "respawn")
+
+
+class Game:
+    """Game mode for /stats: on while a GAME_EXES program is in front (gameMode "auto", with a grace period so a quick
+    alt-tab keeps the session), or forced with gameMode on/off. event() takes what a game helper (an Overwolf app)
+    POSTs to /game: only the kind, never anything about the match."""
+    GRACE = 10  # s the session survives after the game leaves the front
+    CHECK = 1.0  # s the foreground check is cached, so /stats polling stays cheap
+
+    def __init__(self, get_settings):
+        self.get_settings = get_settings
+        self.lock = threading.Lock()
+        self.checked = self.seen = self.since = 0.0
+        self.front = self.on = False
+        self.last_event = None
+        self.count = 0
+
+    def event(self, kind):
+        """Remember the latest event (the phone reacts once per id); False for a kind that isn't allowed."""
+        if kind not in GAME_EVENTS:
+            return False
+        with self.lock:
+            self.count += 1
+            self.last_event = {"id": self.count, "kind": kind, "at": time.time()}
+        return True
+
+    def snapshot(self):
+        mode = self.get_settings().get("gameMode")
+        now = time.time()
+        with self.lock:
+            if mode == "auto" and now - self.checked >= self.CHECK:
+                self.checked = now
+                self.front = platforms.foreground_exe() in GAME_EXES
+            if mode == "auto" and self.front:
+                self.seen = now
+            on = mode == "on" or (mode == "auto" and now - self.seen < self.GRACE and self.seen > 0)
+            if on and not self.on:
+                self.since = now
+            self.on = on
+            return {"game": {"on": on, "for": round(now - self.since) if on else 0,
+                             "by": "manual" if mode == "on" else "auto", "event": self.last_event}}
 
 
 # ---------------------------------------------------------------- stats
@@ -1111,7 +1159,7 @@ class Handler(BaseHTTPRequestHandler):
                                     "freq": number(q.get("freq")),
                                     "ip": q.get("pip", "") if re.fullmatch(r"[\d.]{7,15}", q.get("pip", "")) else None}
                                    if q.get("ssid") else None))  # the phone's own Wi-Fi: names and numbers only
-            return self.send_json(dict(stats.snapshot(), **typing.snapshot(), settingsRev=settings.rev, skinsRev=skins.rev,
+            return self.send_json(dict(stats.snapshot(), **typing.snapshot(), **game.snapshot(), settingsRev=settings.rev, skinsRev=skins.rev,
                                        attention=attention.pending(), caps=platforms.caps(),
                                        update=updater.available()))  # a newer version's tag, or ""
         if url.path == "/update":  # the dashboard's Updates card (updates.py)
@@ -1320,6 +1368,12 @@ class Handler(BaseHTTPRequestHandler):
             event = attention.add(a.get("source") or "An AI agent", a.get("kind"), a.get("text") or "needs you",
                                   a.get("project") or "")
             return self.send_json({"ok": True, "id": event, "alert": event is not None})
+        if url.path == "/game":  # a game helper's event (Overwolf): the kind only, any Content-Type so no CORS preflight
+            g = self.read_json()
+            kind = g.get("kind") if g is not None else None
+            if not game.event(kind):
+                return self.send_json({"error": "expected a JSON object with a kind of " + ", ".join(GAME_EVENTS)}, 400)
+            return self.send_json({"ok": True})
         if url.path == "/gaze/phone":  # where the phone sits, set from the dashboard
             g = self.read_json()
             nums = [g.get(k) for k in ("x", "y")] if g is not None else []
@@ -1541,6 +1595,7 @@ phone = {}  # what the buddy said about itself on its last /stats poll
 apps = Apps()
 attention = Attention()
 typing = Typing()
+game = Game(lambda: settings.get())
 updater = updates.Updater(lambda: settings.get())
 
 if __name__ == "__main__":

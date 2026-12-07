@@ -225,6 +225,37 @@ def foreground_is_admin():
     return bool(theirs) and not elevated(k.GetCurrentProcess())
 
 
+def foreground_exe():
+    """Lowercase exe name of the window in front (game mode), None when Windows won't say."""
+    if not IS_WIN:
+        return None
+    try:
+        from ctypes import POINTER, byref, c_int, c_uint32, c_void_p, create_unicode_buffer
+        u, k = _libs()
+        u.GetForegroundWindow.restype = c_void_p
+        u.GetWindowThreadProcessId.argtypes = [c_void_p, POINTER(c_uint32)]
+        k.OpenProcess.argtypes, k.OpenProcess.restype = [c_uint32, c_int, c_uint32], c_void_p
+        k.QueryFullProcessImageNameW.argtypes = [c_void_p, c_uint32, ctypes.c_wchar_p, POINTER(c_uint32)]
+        k.QueryFullProcessImageNameW.restype = c_int
+        k.CloseHandle.argtypes = [c_void_p]
+        hwnd = u.GetForegroundWindow()
+        pid = c_uint32(0)
+        if not hwnd or not u.GetWindowThreadProcessId(hwnd, byref(pid)) or not pid.value:
+            return None
+        proc = k.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not proc:
+            return None
+        try:
+            buf, n = create_unicode_buffer(1024), c_uint32(1024)
+            if not k.QueryFullProcessImageNameW(proc, 0, buf, byref(n)):
+                return None
+            return os.path.basename(buf.value).lower() or None
+        finally:
+            k.CloseHandle(proc)
+    except Exception:
+        return None
+
+
 def type_text(text):
     """Types text into the focused window and returns what was typed. Never sends Enter (newlines and tabs become
     spaces), refuses while locked. Each UTF-16 unit goes as a KEYEVENTF_UNICODE key down + up, so any language and
@@ -508,7 +539,7 @@ def caps():
         is_locked = locked()
         out.update(stats=ps is not None, battery=bool(ps) and psstats.attempt(ps.sensors_battery) is not None,
                    idle=idle_ms() is not None, locked=is_locked is not None,
-                   typing=input_size_ok() and is_locked is not None, typingRate=True,
+                   typing=input_size_ok() and is_locked is not None, typingRate=True, game=True,
                    media=_winrt_media() is not None, nowPlaying=_winrt_media() is not None)
     return out
 

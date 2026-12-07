@@ -11,7 +11,7 @@ NAME = "unknown"
 def caps():
     """The OS-specific caps (see platforms/__init__.py), all false here."""
     return {k: False for k in ("stats", "gpu", "temps", "battery", "idle", "locked", "typing", "media", "nowPlaying",
-                               "volume", "notifications", "visualizer", "typingRate", "gaze", "wifiName")}
+                               "volume", "notifications", "visualizer", "typingRate", "gaze", "wifiName", "game")}
 
 
 class Sampler:
@@ -37,6 +37,11 @@ def volume():
 
 def idle_ms():
     """Milliseconds since the last keyboard/mouse input, or None."""
+    return None
+
+
+def foreground_exe():
+    """Lowercase file name of the program whose window is in front (e.g. "overwatch.exe"), or None."""
     return None
 
 

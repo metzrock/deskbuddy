@@ -59,7 +59,7 @@
 
   const state = {
     night: false, wakeUntil: 0, lastTouch: now(), lastHour: -1,
-    laptop: null, laptopOnline: false, laptopFails: 0,
+    laptop: null, laptopOnline: false, laptopFails: 0, game: null, gameHours: 0, gameEvent: undefined,
     busySince: 0, lowBatWarned: false, activeSince: 0, lastIdleMs: 0,
     music: false, lastTrack: "",
     weather: store.get("weather", null), aqi: store.get("aqi", null),
@@ -148,11 +148,15 @@
   const capOk = (k) => !NEEDS[k] || !state.laptop || !state.laptop.caps || state.laptop.caps[NEEDS[k]] !== false;
   const want = (k) => !!prefs[k] && capOk(k);
   // You've been typing on the laptop for a while (bridge.py counts key presses, not which keys): Chip types along.
-  const typingNow = () => want("typingScene") && state.laptopOnline && !!state.laptop && state.laptop.typing_for >= prefs.typingAfter;
+  // Game mode (bridge /stats game, laptop/bridge.py Game): a game is in front on the laptop (or ?game); Chip wears the gaming
+  // headset and stops typing along. Its mood follows the key rate: strain while you hammer keys, drowsy while you wait in a menu.
+  const gameOn = () => !!(state.laptopOnline && state.game && state.game.on) || preview.has("game");
+  const typingNow = () => want("typingScene") && !gameOn() && state.laptopOnline && !!state.laptop && state.laptop.typing_for >= prefs.typingAfter;
   function baseMood() {
     if (dict.phase === "listening") return "listen";
     if (dict.phase === "thinking") return "think";
     if (state.night) return now() < state.wakeUntil ? "sleepy" : "asleep";
+    if (gameOn()) { const L = state.laptop || {}; return L.wpm >= 60 ? "strain" : L.idle_ms > 60000 ? "drowsy" : "focus"; }
     if (focus.running && focus.mode === "focus") return "focus";
     if (typingNow()) return "focus";
     if (state.laptopOnline && state.busySince && now() - state.busySince > 9000) return "strain";
@@ -180,6 +184,7 @@
     for (const m of MOODS) face.classList.toggle("m-" + m, m === mood);
     head.classList.toggle("bob", state.music && prefs.musicMode && !state.night && !tempMood && !isWorking());
     app.classList.toggle("music", state.music && prefs.musicMode && !state.night);
+    app.classList.toggle("game", gameOn() && !state.night);
     app.classList.toggle("masked", prefs.mask && !!(state.aqi && state.aqi.v >= (C.maskAqi || 200)) && !state.night && !maskOffUntil());
     app.style.setProperty("--sky", MOOD_SKY[mood] || timeSky(new Date().getHours()));
   }
@@ -624,9 +629,37 @@
     }
     setTimeout(pollLaptop, !state.laptopOnline ? 6000 : app.dataset.typing === "1" ? 1000 : 3000);  // quicker while it types along
   }
+  // game mode's moments: switching on/off, a nudge every 2 h of the session, and the game helper's events (POST /game)
+  function onGame(d, chat) {
+    const g = d.game || null, was = !!(state.game && state.game.on);
+    state.game = g;
+    const on = !!(g && g.on);
+    if (on && !was && chat) { say("Game on. GLHF!", 2500); }
+    else if (!on && was && chat) express("happy", 2500);
+    if (on) {
+      const hours = Math.floor((g.for || 0) / 7200);
+      if (!was) state.gameHours = hours;   // a session already running when this page started is not nudged
+      else if (hours > state.gameHours) { state.gameHours = hours; if (chat) say(`${hours * 2} hours in. Stretch?`, 4000); }
+    }
+    const ev = g && g.event, id = ev ? ev.id : 0;
+    if (state.gameEvent === undefined) state.gameEvent = id;   // the first one seen after boot is old news
+    else if (id !== state.gameEvent) {
+      state.gameEvent = id;
+      if (ev && on && chat) {
+        const k = ev.kind;
+        if (k === "elimination") express("joy", 1500);
+        else if (k === "assist") express("happy", 1200);
+        else if (k === "death") express("sad", 2000);
+        else if (k === "victory") { express("joy", 4000); say("Victory!", 3000); }
+        else if (k === "defeat") { express("sad", 3000); say("GG. Next one.", 3000); }
+        else if (k === "match_start") say("Match on. GLHF!", 2500);
+      }
+    }
+  }
   function onLaptop(d, wasOnline) {
     const prev = state.laptop, t = now(), alerts = prefs.laptopAlerts;
     state.laptop = d;
+    onGame(d, alerts && !state.night && t - bootAt > 8000);
     if (JSON.stringify(d.caps || null) !== JSON.stringify((prev && prev.caps) || null)) applyPrefs({});  // show/hide what the laptop can do
     if (Object.keys(pendingPrefs).length) pushPrefs();
     else if (d.settingsRev != null && d.settingsRev !== prefsRev) syncPrefs();

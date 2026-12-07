@@ -90,7 +90,7 @@
     // ---------------------------------------------------------------- signals
     const sig = () => ({
       focus: app.dataset.focus === "1", typing: app.dataset.typing === "1", pause: Number(app.dataset.idle) >= 2,
-      music: app.classList.contains("music"), badAir: app.classList.contains("masked"),
+      music: app.classList.contains("music"), game: app.classList.contains("game"), badAir: app.classList.contains("masked"),
       night: app.classList.contains("night"), away: !!(hooks().away && hooks().away()),
     });
     const moodNow = () => (face.className.match(/\bm-(\w+)/) || [])[1] || "neutral";
