@@ -1,2 +1,5 @@
+# Check every text file out with LF, also on Windows where Git for Windows defaults to core.autocrlf=true:
+# the phone runs phone/*.sh in Termux, and a CRLF shebang fails with "cannot execute: required file not found"
+* text=auto eol=lf
 # cmd.exe misreads labels and gotos in LF-only batch files: keep them CRLF in every checkout and in GitHub's ZIP
 *.cmd text eol=crlf
