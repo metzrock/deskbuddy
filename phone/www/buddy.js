@@ -45,7 +45,7 @@
     pomoFocus: 25, pomoShort: 5, pomoLong: 15, pomoLongEvery: 4, pomoAutoBreak: true, pomoAutoFocus: false, pomoGoal: 8,
     workScene: true, typingScene: true, typingAfter: 3, accent: "cyan", accentColor: "#2ee6f2", chipGlow: 100, eyeGap: 0, phonesGap: 0, faceSize: 100, idleRate: "normal", idleOff: [],
     phonesFollowSkin: true, phonesDefault: "",  // a skin's own headphones when it has a pair; else "" = Chip's own, or an installed skin id to borrow from
-    eyeStyle: "", pupilSize: "M", showPupils: false, skin: "", locName: "", locLat: 0, locLon: 0,  // weather place from the dashboard ("" = config.js); eye style (a pack style id, "" = the pack's default), pupil size S/M/L, pupils on/off, installed skin id ("" = none)
+    eyeStyle: "", pupilSize: "M", showPupils: false, skin: "", tempUnit: "C", locName: "", locLat: 0, locLon: 0,  // weather place from the dashboard ("" = config.js); eye style (a pack style id, "" = the pack's default), pupil size S/M/L, pupils on/off, installed skin id ("" = none)
     brightnessDay: C.brightness.day,
     personalPhone: false,  // the phone is also in use (Chrome web app): never touch its screen brightness
     sleep: true, sleepAt: C.night.start, wakeAt: C.night.end, brightnessNight: C.brightness.night, drowsy: true, drowsyMin: 45,
@@ -584,13 +584,14 @@
     return null;
   }
   const placeNow = () => (prefs.locName ? { name: prefs.locName, lat: prefs.locLat, lon: prefs.locLon } : C.location);
-  const placeKey = () => { const L = placeNow(); return L.lat + "," + L.lon; };
+  const placeKey = () => { const L = placeNow(); return L.lat + "," + L.lon + "," + prefs.tempUnit; };  // the unit too: a new unit refetches
   async function fetchWeather() {
     const L = placeNow(), key = placeKey();
     const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${L.lat}&longitude=${L.lon}` +
       "&current=temperature_2m,apparent_temperature,weather_code,is_day" +
       "&hourly=temperature_2m,weather_code,precipitation_probability,is_day" +
-      "&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=2", 15000);
+      "&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=2" +
+      (prefs.tempUnit === "F" ? "&temperature_unit=fahrenheit" : ""), 15000);
     if (key !== placeKey()) return;  // the place changed while this was loading; applyPrefs fetched the new one
     if (d && d.current) { state.weather = { at: now(), d }; store.set("weather", state.weather); render(); }
     const a = await getJSON(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${L.lat}&longitude=${L.lon}&current=us_aqi`, 15000);
@@ -1477,7 +1478,7 @@
     if (!tabOn(screenIdx)) go(screenIdx);  // go() moves off a tab that was just hidden
     if (brightnessNow() !== was) phone.brightness(brightnessNow());
     burnGuard(prefs.burnGuard);
-    if (placeKey() !== placeWas) {  // a new place: drop the old place's forecast and fetch the new one
+    if (placeKey() !== placeWas) {  // a new place or unit: drop the old place's forecast and fetch the new one
       state.weather = state.aqi = null; store.set("weather", null); store.set("aqi", null); fetchWeather();
     }
     refreshMood(); render(); renderToggles();

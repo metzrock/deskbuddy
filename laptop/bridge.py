@@ -118,6 +118,7 @@ DEFAULTS = dict.fromkeys(TOGGLES, True) | {
     "pomoFocus": 25, "pomoShort": 5, "pomoLong": 15, "pomoLongEvery": 4, "pomoGoal": 8, "typingAfter": 3,
     "accent": "cyan", "accentColor": "#2ee6f2", "chipGlow": 100, "eyeGap": 0, "phonesGap": 0, "faceSize": 100, "idleRate": "normal", "idleOff": [],
     "eyeStyle": pack_eyes()[0], "pupilSize": "M", "showPupils": False, "skin": "", "phonesFollowSkin": True, "phonesDefault": "",  # eye style (a style id of the pack), pupil size, pupils on/off, installed skin id ("" = none)
+    "tempUnit": "C",  # weather in Celsius or Fahrenheit
     "locName": "", "locLat": 0.0, "locLon": 0.0,  # weather place picked on the dashboard; "" = the one in phone/www/config.js
     "apps": {},  # app name -> APP_RULES choice; apps not listed follow the switches above
     # dictation: engine, one language for all engines (stt.LANGS), cloud provider/model/URL, laptop whisper model
@@ -136,6 +137,7 @@ RANGES = {"stretchMin": (10, 180), "brightnessDay": (5, 255), "brightnessNight":
 CHOICES = {"soundStyle": ("chime", "beep", "alarm", "ping"),  # the sounds in phone/alert.py
            "accent": ("cyan", "terracotta", "sage", "violet", "rose", "amber", "sky", "custom"),  # accent names chip.js knows
            "idleRate": ("rare", "normal", "often"),
+           "tempUnit": ("C", "F"),
            "pupilSize": ("S", "M", "L"),
            "dictEngine": ("phone", "laptop", "cloud"), "dictLang": stt.LANGS, "dictProvider": tuple(stt.PROVIDERS)}
 # the idle clips in pack.json personality (idle + idleAway); idleOff lists the ones switched off
