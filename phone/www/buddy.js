@@ -583,6 +583,8 @@
     }
     return null;
   }
+  // sensor temperatures (phone, laptop) arrive in °C; show them in the weather's unit (thresholds stay in °C)
+  function deg(c) { return Math.round(prefs.tempUnit === "F" ? c * 9 / 5 + 32 : c); }
   const placeNow = () => (prefs.locName ? { name: prefs.locName, lat: prefs.locLat, lon: prefs.locLon } : C.location);
   const placeKey = () => { const L = placeNow(); return L.lat + "," + L.lon + "," + prefs.tempUnit; };  // the unit too: a new unit refetches
   async function fetchWeather() {
@@ -643,7 +645,7 @@
     }
 
     if (d.cpu != null && d.cpu >= 85) { if (!state.busySince) state.busySince = t; } else state.busySince = 0;
-    if (alerts && prev && d.temp >= 90 && prev.temp < 90) { express("worried", 3000); flash(2); say(`Laptop is ${d.temp}°C — toasty in here 🥵`, 4000); }
+    if (alerts && prev && d.temp >= 90 && prev.temp < 90) { express("worried", 3000); flash(2); say(`Laptop is ${deg(d.temp)}°${prefs.tempUnit} — toasty in here 🥵`, 4000); }
 
     if (d.battery != null) {
       if (!d.charging && d.battery <= 20 && !state.lowBatWarned) {
@@ -889,14 +891,14 @@
     if (state.laptopOnline && L) {
       const lap = [];
       if (prefs.dockCpu) lap.push(`💻 <b>${L.cpu ?? "–"}%</b>`);
-      if (L.temp != null && prefs.dockLaptopTemp) lap.push(`🌡 <b${hot(L.temp, 75, 90)}>${L.temp}°</b>`);
+      if (L.temp != null && prefs.dockLaptopTemp) lap.push(`🌡 <b${hot(L.temp, 75, 90)}>${deg(L.temp)}°</b>`);
       if (L.battery != null && prefs.dockLaptopBattery) lap.push(`${L.charging ? "⚡" : "🔋"} <b${L.battery <= 20 && !L.charging ? ' style="color:var(--bad)"' : ""}>${L.battery}%</b>`);
       groups.push(lap);
     }
     if (P) {
       const ph = [];
       if (P.battery != null && prefs.dockPhoneBattery) ph.push(`📱 <b${P.battery <= 20 && !P.charging ? ' style="color:var(--bad)"' : ""}>${P.battery}%</b>${P.charging ? "⚡" : ""}`);
-      if (P.temp != null && prefs.dockPhoneTemp) ph.push(`🌡 <b${hot(P.temp, 40, 45)}>${Math.round(P.temp)}°</b>`);
+      if (P.temp != null && prefs.dockPhoneTemp) ph.push(`🌡 <b${hot(P.temp, 40, 45)}>${deg(P.temp)}°</b>`);
       groups.push(ph);
     }
     const parts = groups.filter((g) => g.length).map((g) => g.map((x) => `<span>${x}</span>`).join('<i class="sep"></i>'));
