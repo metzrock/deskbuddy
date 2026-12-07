@@ -118,7 +118,7 @@ DEFAULTS = dict.fromkeys(TOGGLES, True) | {
     "pomoFocus": 25, "pomoShort": 5, "pomoLong": 15, "pomoLongEvery": 4, "pomoGoal": 8, "typingAfter": 3,
     "accent": "cyan", "accentColor": "#2ee6f2", "chipGlow": 100, "eyeGap": 0, "phonesGap": 0, "faceSize": 100, "idleRate": "normal", "idleOff": [],
     "eyeStyle": pack_eyes()[0], "pupilSize": "M", "showPupils": False, "skin": "", "phonesFollowSkin": True, "phonesDefault": "",  # eye style (a style id of the pack), pupil size, pupils on/off, installed skin id ("" = none)
-    "gameMode": "auto",  # game mode (Game): auto = while a game in GAME_EXES is the window in front; bridge-only, the phone reads /stats game
+    "gameMode": "auto", "gameExes": ["Overwatch.exe"],  # bridge-only; the phone reads /stats game
     "tempUnit": "C",  # weather in Celsius or Fahrenheit
     "locName": "", "locLat": 0.0, "locLon": 0.0,  # weather place picked on the dashboard; "" = the one in phone/www/config.js
     "apps": {},  # app name -> APP_RULES choice; apps not listed follow the switches above
@@ -194,6 +194,22 @@ class Settings:
             return max(lo, min(hi, round(value)))
         if key in CHOICES:
             return value if value in CHOICES[key] else None
+        if key == "gameExes":
+            if not isinstance(value, list):
+                return None
+            names, seen = [], set()
+            for name in value:
+                if not isinstance(name, str):
+                    continue
+                name = name.strip()
+                if (not 1 <= len(name) <= 64 or not name.lower().endswith(".exe")
+                        or not re.fullmatch(r"[A-Za-z0-9 ._()+'-]+", name) or name.lower() in seen):
+                    continue
+                names.append(name)
+                seen.add(name.lower())
+                if len(names) == 20:
+                    break
+            return names
         if key == "linkNetworks":  # home network names (SSIDs), up to 10
             if not isinstance(value, list):
                 return None
@@ -449,24 +465,40 @@ class Typing:
 
 # ---------------------------------------------------------------- game mode
 
-GAME_EXES = ("overwatch.exe",)  # the programs that switch game mode on while they are the window in front
 GAME_EVENTS = ("match_start", "match_end", "victory", "defeat", "elimination", "death", "assist", "respawn")
 
 
 class Game:
-    """Game mode for /stats: on while a GAME_EXES program is in front (gameMode "auto", with a grace period so a quick
-    alt-tab keeps the session), or forced with gameMode on/off. event() takes what a game helper (an Overwolf app)
-    POSTs to /game: only the kind, never anything about the match."""
-    GRACE = 10  # s the session survives after the game leaves the front
-    CHECK = 1.0  # s the foreground check is cached, so /stats polling stays cheap
+    """Game mode from running processes or an on/off override. Helpers POST only event kinds, never match content."""
+    CHECK = 5  # process scans stay off the /stats request path
 
-    def __init__(self, get_settings):
+    def __init__(self, get_settings, running_exes=None):
         self.get_settings = get_settings
+        self.running_exes = running_exes or platforms.running_exes
         self.lock = threading.Lock()
-        self.checked = self.seen = self.since = 0.0
-        self.front = self.on = False
+        self.since = 0.0
+        self.matches = set()
+        self.on = False
         self.last_event = None
         self.count = 0
+
+    def poll(self):
+        prefs = self.get_settings()
+        matches = set()
+        if prefs.get("gameMode") == "auto":
+            running = {n.lower() for n in self.running_exes()}
+            matches = {n.lower() for n in prefs.get("gameExes", []) if n.lower() in running}
+        with self.lock:
+            if prefs.get("gameMode") == "auto":
+                if matches and not self.matches:
+                    self.since = time.time()  # exits and relaunches matter even without /stats requests
+                self.on = bool(matches)
+            self.matches = matches
+
+    def loop(self):
+        while True:
+            self.poll()
+            time.sleep(self.CHECK)
 
     def event(self, kind):
         """Remember the latest event (the phone reacts once per id); False for a kind that isn't allowed."""
@@ -478,20 +510,20 @@ class Game:
         return True
 
     def snapshot(self):
-        mode = self.get_settings().get("gameMode")
+        prefs = self.get_settings()
+        mode = prefs.get("gameMode")
         now = time.time()
         with self.lock:
-            if mode == "auto" and now - self.checked >= self.CHECK:
-                self.checked = now
-                self.front = platforms.foreground_exe() in GAME_EXES
-            if mode == "auto" and self.front:
-                self.seen = now
-            on = mode == "on" or (mode == "auto" and now - self.seen < self.GRACE and self.seen > 0)
+            # List edits take effect before the next process scan.
+            name = ""
+            if mode == "auto":
+                name = next((n for n in prefs.get("gameExes", []) if n.lower() in self.matches), "")
+            on = mode == "on" or bool(mode == "auto" and name)
             if on and not self.on:
                 self.since = now
             self.on = on
             return {"game": {"on": on, "for": round(now - self.since) if on else 0,
-                             "by": "manual" if mode == "on" else "auto", "event": self.last_event}}
+                             "by": "manual" if mode == "on" else "auto", "name": name, "event": self.last_event}}
 
 
 # ---------------------------------------------------------------- stats
@@ -1600,6 +1632,6 @@ updater = updates.Updater(lambda: settings.get())
 
 if __name__ == "__main__":
     for target in (stats.fast_loop, stats.slow_loop, phone_link.loop, visualizer.run, gaze.run,
-                   attention.watch_notifications, typing.loop, updater.loop):
+                   attention.watch_notifications, typing.loop, game.loop, updater.loop):
         threading.Thread(target=target, daemon=True).start()
     BridgeServer(("127.0.0.1", PORT), Handler).serve_forever()

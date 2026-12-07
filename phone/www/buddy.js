@@ -148,7 +148,7 @@
   const capOk = (k) => !NEEDS[k] || !state.laptop || !state.laptop.caps || state.laptop.caps[NEEDS[k]] !== false;
   const want = (k) => !!prefs[k] && capOk(k);
   // You've been typing on the laptop for a while (bridge.py counts key presses, not which keys): Chip types along.
-  // Game mode (bridge /stats game, laptop/bridge.py Game): a game is in front on the laptop (or ?game); Chip wears the gaming
+  // Game mode (bridge /stats game, laptop/bridge.py Game): a game is running on the laptop (or ?game); Chip wears the gaming
   // headset and stops typing along. Its mood follows the key rate: strain while you hammer keys, drowsy while you wait in a menu.
   const gameOn = () => !!(state.laptopOnline && state.game && state.game.on) || preview.has("game");
   const typingNow = () => want("typingScene") && !gameOn() && state.laptopOnline && !!state.laptop && state.laptop.typing_for >= prefs.typingAfter;
@@ -727,7 +727,11 @@
   }
   // what chip.js needs from here: the sounds and torch blink the pack's clips ask for, and whether you are away
   window.ChipHooks = { sfx: (n) => sfx[n] && sfx[n](), torch: () => prefs.behaviourTorch && alertNow(1, 0), away: () => awayFromLaptop(),
-    idle: () => ({ on: prefs.idle, rate: { rare: 2, normal: 1, often: 0.5 }[prefs.idleRate] || 1, off: prefs.idleOff }) };
+    idle: () => {
+      const rate = { rare: 2, normal: 1, often: 0.5 }[prefs.idleRate] || 1;
+      return { on: prefs.idle, rate: gameOn() ? Math.max(rate, 2) : rate,
+        off: gameOn() ? [...new Set([...prefs.idleOff, "spin", "wiggle", "sneeze", "whistle", "peek"])] : prefs.idleOff };
+    } };
   const alertFor = (torch, sound) => alertNow(torch ? prefs.torchSeconds : 0, sound ? prefs.soundSeconds : 0);
   const flash = (secs) => { if (prefs.behaviourTorch && !state.night) alertNow(secs, 0); };  // Chip's own moments
   const stopAlerts = () => { attn.burstUntil = 0; post("/api/alert/stop"); };

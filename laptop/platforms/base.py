@@ -40,9 +40,9 @@ def idle_ms():
     return None
 
 
-def foreground_exe():
-    """Lowercase file name of the program whose window is in front (e.g. "overwatch.exe"), or None."""
-    return None
+def running_exes():
+    """Lowercase names of running processes (e.g. {"overwatch.exe"}), empty when unavailable."""
+    return set()
 
 
 def locked():

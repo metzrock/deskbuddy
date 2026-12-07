@@ -59,7 +59,7 @@ def caps():
 
 
 prepare_listener = base.prepare_listener
-foreground_exe = base.foreground_exe
+running_exes = base.running_exes
 
 
 # ---------------------------------------------------------------- stats

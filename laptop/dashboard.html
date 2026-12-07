@@ -132,6 +132,8 @@ details.fold > .foldbody { display: flex; flex-direction: column; gap: 24px; pad
 .row.range .ctl input { width: 220px; min-width: 0; }
 .row.range output { flex: none; min-width: 72px; text-align: right; font-family: var(--mono); font-size: 13px; color: var(--soft); }
 .row.multi { flex-direction: column; align-items: stretch; gap: 12px; }
+#game-list { display: flex; flex-direction: column; gap: 8px; }
+#game-list .txt { overflow-wrap: anywhere; }
 .sw {
   appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 44px; height: 26px; margin: 0; border: 0; border-radius: 13px;
   background: var(--track); box-shadow: inset 0 0 0 1px var(--track-line); cursor: pointer; transition: background-color .15s;
@@ -744,7 +746,11 @@ ul.perms { margin: 0; padding-left: 20px; color: var(--soft); font-size: 13.5px;
       { title: "Scenes", rows: [
         sw("typingScene", "Chip types along with you", "While you type on the laptop, it types on one of its own: thinks when you pause, speeds up with you, a big Enter at the end"),
         range("typingAfter", "Once you've typed for", 3, 60, 1, "sec", "typingScene"),
-        choice("gameMode", "Game mode", "Automatic: on while Overwatch is the window in front. Chip wears a gaming headset and reacts to your play.", [["auto", "Automatic"], ["on", "On"], ["off", "Off"]]),
+        choice("gameMode", "Game mode", "Automatic: on while a game below is running. Chip wears a gaming headset, focuses and reacts to your play.", [["auto", "Automatic"], ["on", "On"], ["off", "Off"]]),
+        raw(`<div class="row multi"><span class="txt"><b>Games</b><small id="game-help">The program's file name, as Task Manager shows it under Details, e.g. RocketLeague.exe</small></span>
+          <div id="game-list"></div><div class="line">
+          <input id="game-exe" data-k="gameExes" type="text" maxlength="64" aria-label="Game program file name" aria-describedby="game-help" placeholder="RocketLeague.exe">
+          <button id="game-add" class="chip">Add</button></div></div>`),
         sw("musicMode", "Music mode", "Headphones, bobbing and notes while music plays"),
         sw("mask", "Pollution mask", "Puts one on when the AQI is 200 or worse"),
       ] },
@@ -1103,7 +1109,7 @@ ul.perms { margin: 0; padding-left: 20px; color: var(--soft); font-size: 13.5px;
   }
 
   // ---------------------------------------------------------------- state
-  let S = null, saving = 0, phoneInfo = null, linkInfo = null, pcBusy = false;
+  let S = null, settingsRev = -1, saving = 0, gameSaving = false, phoneInfo = null, linkInfo = null, pcBusy = false;
 
   function render() {
     if (!S) return;
@@ -1125,6 +1131,7 @@ ul.perms { margin: 0; padding-left: 20px; color: var(--soft); font-size: 13.5px;
       el.classList.toggle("dim", !!S[el.dataset.unless]);
       $$("input, button", el).forEach((i) => { i.disabled = !!S[el.dataset.unless]; });
     }
+    renderGames();
     renderCaps();
     const gazeEl = $("#gaze");
     if (gazeEl) { gazeEl.hidden = !S.gazeFollow || !capOk("gazeFollow"); pollGaze(); }   // no monitor setup, and no pointer polling, while the toggle is off
@@ -1176,6 +1183,11 @@ ul.perms { margin: 0; padding-left: 20px; color: var(--soft); font-size: 13.5px;
   }
 
   // ---------------------------------------------------------------- talking to the bridge
+  function acknowledgeSettings(r) {
+    if (r.rev < settingsRev) return false;
+    settingsRev = r.rev;  // record successful writes even while another save is pending
+    return true;
+  }
   async function save(patch) {
     Object.assign(S, patch); render();
     saving++;
@@ -1183,13 +1195,47 @@ ul.perms { margin: 0; padding-left: 20px; color: var(--soft); font-size: 13.5px;
       .then((x) => (x.ok ? x.json() : null)).catch(() => null);
     saving--;
     if (!r) return toast("Couldn't save. Is the desk buddy bridge running?", true);
-    if (!saving) { S = r; render(); }
+    const current = acknowledgeSettings(r);
+    if (current && !saving) { S = r; render(); }
     toast("Saved ✓");
+    return current ? r : S;
   }
+  async function saveGames(names) {
+    if (gameSaving) return false;
+    const saved = S.gameExes;
+    gameSaving = true;
+    const result = await save({ gameExes: names });
+    S.gameExes = result ? result.gameExes : saved;
+    gameSaving = false;
+    render();
+    return !!result;
+  }
+  function renderGames() {
+    const names = S.gameExes || [], list = $("#game-list");
+    list.innerHTML = names.map((name) => `<div class="line"><span class="txt">${esc(name)}</span><button class="chip" data-game-remove="${esc(name)}" aria-label="${esc("Remove " + name)}">Remove</button></div>`).join("") || `<span class="none">No games added.</span>`;
+    $$("input, button", list.closest(".row")).forEach((el) => { el.disabled = gameSaving || !capOk("gameExes"); });
+    $("#game-add").disabled = gameSaving || !capOk("gameExes") || names.length >= 20;
+  }
+  async function addGame() {
+    if (!S || gameSaving || !capOk("gameExes")) return;
+    const input = $("#game-exe"), name = input.value.trim(), names = S.gameExes || [];
+    if (!/^[a-z0-9 ._()+'-]{1,64}$/i.test(name) || !/\.exe$/i.test(name))
+      return toast("Enter a program file name ending in .exe, using letters, digits, spaces or ._()+-'", true);
+    if (names.some((n) => n.toLowerCase() === name.toLowerCase())) return toast("That game is already in the list", true);
+    if (names.length >= 20) return toast("Remove a game before adding another (20 maximum)", true);
+    if (await saveGames([...names, name])) input.value = "";
+  }
+  $("#game-add").addEventListener("click", addGame);
+  $("#game-exe").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addGame(); } });
+  $("#game-list").addEventListener("click", (e) => {
+    const button = e.target.closest("[data-game-remove]");
+    if (button && S && capOk("gameExes")) return saveGames(S.gameExes.filter((name) => name.toLowerCase() !== button.dataset.gameRemove.toLowerCase()));
+  });
+
   // What this laptop can do (GET /caps, laptop/platforms): rows for missing features are dimmed and say so.
   const CAP_NEEDS = { ringGpu: "gpu", mediaCard: "media", trackToasts: "nowPlaying", tabViz: "visualizer", typingScene: "typingRate",
-    typingAfter: "typingRate", gazeFollow: "gaze", torchApps: "notifications", notifyAllApps: "notifications", linkHomeOnly: "wifiName", gameMode: "game" };
-  const CAP_WHY = { gameMode: "Windows only for now", linkHomeOnly: "This computer doesn't show apps the Wi-Fi name (allow location access for Python to use it)" };
+    typingAfter: "typingRate", gazeFollow: "gaze", torchApps: "notifications", notifyAllApps: "notifications", linkHomeOnly: "wifiName", gameMode: "game", gameExes: "game" };
+  const CAP_WHY = { gameMode: "Windows only for now", gameExes: "Windows only for now", linkHomeOnly: "This computer doesn't show apps the Wi-Fi name (allow location access for Python to use it)" };
   let CAPS = null;
   const capOk = (k) => !CAP_NEEDS[k] || !CAPS || CAPS[CAP_NEEDS[k]] !== false;
   function renderCaps() {
@@ -1215,8 +1261,8 @@ ul.perms { margin: 0; padding-left: 20px; color: var(--soft); font-size: 13.5px;
   async function loadSettings() {
     if (saving) return;
     const r = await fetch("/settings", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
-    if (!r || saving) return;
-    const changed = !S || r.rev !== S.rev;
+    if (!r || saving || !acknowledgeSettings(r)) return;
+    const changed = !S || r.rev !== S.rev || JSON.stringify(r.gameExes) !== JSON.stringify(S.gameExes);
     S = r;
     if (changed) render();  // e.g. a drawer toggle on the phone
   }
@@ -1467,7 +1513,8 @@ ul.perms { margin: 0; padding-left: 20px; color: var(--soft); font-size: 13.5px;
     const r = await fetch("/settings/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
       .then((x) => (x.ok ? x.json() : null)).catch(() => null);
     if (!r) return toast("Couldn't reset. Is the desk buddy bridge running?", true);
-    S = r; render(); toast("Back to defaults ✓");
+    if (acknowledgeSettings(r)) { S = r; render(); }
+    toast("Back to defaults ✓");
   });
 
   $("#torch-test").addEventListener("click", async () => {

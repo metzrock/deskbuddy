@@ -11,7 +11,7 @@ CAPS: what this laptop can do, as bools (refreshed every 30 s by caps(); /stats 
   typingRate                          how long and fast you type (Chip types along)
   gaze                                the mouse pointer, for Chip's eyes (/gaze)
   wifiName                            the Wi-Fi name, for "home Wi-Fi only"
-  game                                which program is in front (foreground_exe), for game mode
+  game                                running process names (running_exes), for game mode
   termuxLink, skins, laptopStt        ssh, node and whisper-cli were found
 CHIP_FAKE_CAPS=gpu=0,media=0 switches caps off (or on) for testing the "Linux only for now" paths on Linux.
 
@@ -45,7 +45,7 @@ volume, idle_ms, locked, type_text = backend.volume, backend.idle_ms, backend.lo
 media_status, media_control, volume_control = backend.media_status, backend.media_control, backend.volume_control
 watch_notifications, audio_monitor = backend.watch_notifications, backend.audio_monitor
 gaze_call, gaze_pointer, gaze_monitors = backend.gaze_call, backend.gaze_pointer, backend.gaze_monitors
-prepare_listener, foreground_exe = backend.prepare_listener, backend.foreground_exe
+prepare_listener, running_exes = backend.prepare_listener, backend.running_exes
 interface, is_wireless, wifi_ssid, firewall_on = backend.interface, backend.is_wireless, backend.wifi_ssid, backend.firewall_on
 firewall_rule = backend.firewall_rule
 
